@@ -30,7 +30,7 @@
 
 /* Begin PBXFileReference section */
 		1E8F72392F53AD6500545C60 /* whisper.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = whisper.framework; sourceTree = "<group>"; };
-		1EADD6E42F4B7606009C8298 /* Américo's Whisper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Américo's Whisper.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		1EADD6E42F4B7606009C8298 /* Americo's Whisper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Americo's Whisper.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1EADD7092F4B7A34009C8298 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		1EADD70B2F4B7A46009C8298 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		1EADD70D2F4B7A4D009C8298 /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
@@ -84,7 +84,7 @@
 		1EADD6E52F4B7606009C8298 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				1EADD6E42F4B7606009C8298 /* Américo's Whisper.app */,
+				1EADD6E42F4B7606009C8298 /* Americo's Whisper.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -123,7 +123,7 @@
 			packageProductDependencies = (
 			);
 			productName = "americo-whisper";
-			productReference = 1EADD6E42F4B7606009C8298 /* Américo's Whisper.app */;
+			productReference = 1EADD6E42F4B7606009C8298 /* Americo's Whisper.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -322,7 +322,7 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "americo-whisper/americo-whisper.entitlements";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
@@ -349,7 +349,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "americo-whisper/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Américo's Whisper";
+				INFOPLIST_KEY_CFBundleDisplayName = "Americo's Whisper";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Américo";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -361,7 +361,8 @@
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.americobcn.americo-whisper";
-				PRODUCT_NAME = "Américo's Whisper";
+				PRODUCT_NAME = "Americo's Whisper";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
 				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
@@ -388,7 +389,7 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = "americo-whisper/americo-whisper.entitlements";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
@@ -415,7 +416,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "americo-whisper/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Américo's Whisper";
+				INFOPLIST_KEY_CFBundleDisplayName = "Americo's Whisper";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Américo";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -427,7 +428,8 @@
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.americobcn.americo-whisper";
-				PRODUCT_NAME = "Américo's Whisper";
+				PRODUCT_NAME = "Americo's Whisper";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
 				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
 				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
