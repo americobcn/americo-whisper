@@ -66,6 +66,7 @@ struct AudioFileReader {
         guard let converter = AVAudioConverter(from: sourceFormat, to: targetFormat) else {
             throw AudioFileError.conversionFailed
         }
+        converter.downmix = true // default keeps only the first channel
         
         let estimatedFrameCount = AVAudioFrameCount(
             Double(frameCount) * targetFormat.sampleRate / sourceFormat.sampleRate
@@ -165,6 +166,7 @@ struct AudioFileReader {
         guard let converter = AVAudioConverter(from: sourceFormat, to: targetFormat) else {
             throw AudioFileError.conversionFailed
         }
+        converter.downmix = true // default keeps only the first channel
 
         // Source frames per chunk (e.g. 48000×30 = 1_440_000 → ~11 MB Float32 stereo)
         let sourceFramesPerChunk = AVAudioFrameCount(chunkDuration * sourceFormat.sampleRate)

@@ -31,6 +31,7 @@ struct ContentView: View {
     @State private var isCancelHovered = false
     @State private var captureTimer: Timer?
     @State private var isChunkTranscribing = false
+    @State private var chunkTask: Task<String, Never>?
     @State private var transcriptionTask: Task<Void, Never>?
 
     var body: some View {
@@ -263,10 +264,11 @@ struct ContentView: View {
         let language = selectedLanguage.code
         let isTranslation = mode == .translate
         let session = streamSession
-        let text = await Task.detached(priority: .userInitiated) {
+        let task = Task.detached(priority: .userInitiated) {
             session?.process(samples, language: language, translate: isTranslation) ?? ""
-        }.value
-        transcription.text = text
+        }
+        chunkTask = task
+        transcription.text = await task.value
     }
 
     private func toggleRecording() {
@@ -301,10 +303,14 @@ struct ContentView: View {
             let whisper = whisperState
             let session = streamSession
             streamSession = nil
+            let pendingChunk = chunkTask
+            chunkTask = nil
 
             let isSystemAudio: Bool
             if case .systemAudio = audioSource { isSystemAudio = true } else { isSystemAudio = false }
             Task.detached(priority: .userInitiated) {
+                // The session and whisper context are not thread-safe.
+                _ = await pendingChunk?.value
                 let result: String
                 if let session {
                     // System audio: close the live session so the leftover samples
