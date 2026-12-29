@@ -19,6 +19,7 @@ struct ContentView: View {
     @State private var isTranscribing = false
     @State private var isLoadingModel = false
     @State private var whisperState: WhisperState?
+    @State private var streamSession: WhisperSession?
     @State private var currentFileName: String?
     @State private var errorMessage: String?
     @State private var isDraggingOver = false
@@ -224,7 +225,8 @@ struct ContentView: View {
     }
 
     private func loadModel(_ model: ModelInfo) {
-        guard !isTranscribing, !isLoadingModel else { return }
+        guard !isTranscribing, !isLoadingModel,
+              !recorder.isRecording, !systemCapture.isCapturing else { return }
 
         guard let modelPath = ModelManager.shared.modelPath(for: model) else {
             errorMessage = "Model file not found: \(model.fileName)"
@@ -237,7 +239,7 @@ struct ContentView: View {
         errorMessage = nil
 
         Task.detached(priority: .userInitiated) {
-            let newState = await WhisperState(modelPath: modelPath)
+            let newState = WhisperState(modelPath: modelPath)
             await MainActor.run {
                 self.whisperState = newState
                 self.isLoadingModel = false
@@ -260,11 +262,11 @@ struct ContentView: View {
         guard !samples.isEmpty else { return }
         let language = selectedLanguage.code
         let isTranslation = mode == .translate
-        let whisper = whisperState
+        let session = streamSession
         let text = await Task.detached(priority: .userInitiated) {
-            await whisper?.transcribe(audioData: samples, language: language, translate: isTranslation) ?? ""
+            session?.process(samples, language: language, translate: isTranslation) ?? ""
         }.value
-        transcription.text += text
+        transcription.text = text
     }
 
     private func toggleRecording() {
@@ -297,19 +299,28 @@ struct ContentView: View {
             let language = selectedLanguage.code
             let isTranslation = mode == .translate
             let whisper = whisperState
+            let session = streamSession
+            streamSession = nil
 
             let isSystemAudio: Bool
             if case .systemAudio = audioSource { isSystemAudio = true } else { isSystemAudio = false }
             Task.detached(priority: .userInitiated) {
-                let result = await whisper?.transcribe(
-                    audioData: audioSamples,
-                    language: language,
-                    translate: isTranslation
-                ) ?? ""
+                let result: String
+                if let session {
+                    // System audio: close the live session so the leftover samples
+                    // overlap the last chunk transcribed while recording.
+                    result = session.process(audioSamples, language: language, translate: isTranslation)
+                } else {
+                    result = whisper?.transcribe(
+                        audioData: audioSamples,
+                        language: language,
+                        translate: isTranslation
+                    ) ?? ""
+                }
 
                 await MainActor.run {
                     if isSystemAudio {
-                        self.transcription.text += result
+                        self.transcription.text = result
                     } else {
                         self.transcription.text = result.isEmpty ? "Transcription failed" : result
                     }
@@ -326,6 +337,9 @@ struct ContentView: View {
                 Task {
                     do {
                         try await systemCapture.startCapturing()
+                        if let whisperState {
+                            streamSession = WhisperSession(state: whisperState)
+                        }
                         captureTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [self] _ in
                             Task { @MainActor in
                                 guard !isChunkTranscribing else { return }
@@ -379,19 +393,16 @@ struct ContentView: View {
 
         transcriptionTask = Task.detached(priority: .userInitiated) {
             do {
+                let session = whisper.map(WhisperSession.init)
                 var fullResult = ""
                 try await AudioFileReader.loadAudioInChunks(from: url) { chunk in
                     try Task.checkCancellation()
                     let chunkText = await Task.detached(priority: .userInitiated) {
-                        await whisper?.transcribe(
-                            audioData: chunk,
-                            language: language,
-                            translate: isTranslation
-                        ) ?? ""
+                        session?.process(chunk, language: language, translate: isTranslation) ?? ""
                     }.value
-                    fullResult += chunkText
+                    fullResult = chunkText
                     await MainActor.run {
-                        self.transcription.text += chunkText
+                        self.transcription.text = chunkText
                     }
                 }
 

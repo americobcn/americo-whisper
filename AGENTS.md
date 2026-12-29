@@ -1,90 +1,98 @@
 # AGENTS.md
 
-This document provides guidance for AI coding agents working in this repository.
+This file provides guidance to AI agents when working with code in this repository.
 
 ## Project Overview
 
-This is a macOS SwiftUI application that performs real-time audio transcription using whisper.cpp. The app captures audio from the microphone and transcribes it using the whisper large-v3 model.
+macOS SwiftUI app that performs audio transcription using whisper.cpp. Supports real-time microphone recording, system audio capture, and audio file loading, with language selection, model management, and translation mode.
 
-## Required Tools & Skills
+- **Target**: macOS 15.6+, Xcode 26.2+, Swift 5.0+
+- **Bundle ID**: `com.americobcn.americo-whisper`
 
-When working on this project, AI agents MUST always use the following:
+## Required Skills
 
-### Skills (Load via `skill` tool)
-- **swiftui-expert-skill**: Use for all SwiftUI code - view composition, state management, performance optimization, and modern iOS/macOS patterns
-- **swift-concurrency**: Use for all Swift Concurrency code - async/await, actors, tasks, @MainActor, Sendable conformance, and data race prevention
+Always load these skills before writing code in this project:
 
-### MCP Tools
-- **context7**: Use for up-to-date Swift/SwiftUI documentation via `context7_resolve-library-id` and `context7_query-docs` before implementing features
+- **swiftui-pro** — for all SwiftUI code
+- **swift-concurrency-pro** — for all async/await, actors, `@MainActor`, and `Sendable` work
 
-## Build/Lint/Test Commands
-
-### Building
+## Build Commands
 
 ```bash
-# Build the project (Debug)
+# Build (Debug)
 xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -configuration Debug build
 
-# Build the project (Release)
+# Build (Release)
 xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -configuration Release build
 
-# Build and run from command line
-open americo-whisper.xcodeproj
-```
-
-### Running Tests
-
-```bash
-# Run all tests
-xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -destination 'platform=macOS' test
-
-# Run a single test file (replace TestClassName with actual test class)
-xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -destination 'platform=macOS' -only-testing:americo-whisperTests/TestClassName test
-
-# Run a single test method
-xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -destination 'platform=macOS' -only-testing:americo-whisperTests/TestClassName/testMethodName test
-```
-
-### Linting/Static Analysis
-
-```bash
-# Swift compiler warnings are enabled by default in Xcode
-# Run static analysis
+# Static analysis
 xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper analyze
 
 # SwiftLint (if installed)
 swiftlint lint
 ```
 
-## Project Structure
+## Test Commands
+
+```bash
+# Run all tests
+xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -destination 'platform=macOS' test
+
+# Run a single test class
+xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -destination 'platform=macOS' -only-testing:americo-whisperTests/TestClassName test
+
+# Run a single test method
+xcodebuild -project americo-whisper.xcodeproj -scheme americo-whisper -destination 'platform=macOS' -only-testing:americo-whisperTests/TestClassName/testMethodName test
+```
+
+## Architecture
+
+### Source Layout
 
 ```
 americo-whisper/
-├── americo-whisper.xcodeproj/    # Xcode project file
-├── americo-whisper/              # Swift source files
-│   ├── americo_whisperApp.swift  # App entry point
-│   ├── ContentView.swift         # Main UI view
-│   ├── AudioRecorder.swift       # Audio capture logic
-│   ├── WhisperState.swift        # Whisper.cpp wrapper
-│   └── Assets.xcassets/          # App assets
-└── WhisperCpp/                   # whisper.cpp integration
-    ├── include/                  # Header files
-    │   ├── americo-whisper-Bridging-Header.h
-    │   ├── whisper.h
-    │   └── ggml*.h
-    └── lib/                      # Static libraries
-        ├── libwhisper.a
-        ├── libggml-base.a
-        ├── libggml-cpu.a
-        ├── libggml-metal.a
-        └── libggml-blas.a
+├── src/          # Non-view logic (models, state, audio)
+└── views/        # SwiftUI views
 ```
 
-## Code Style Guidelines
+### Data Flow
 
-### File Headers
+1. User selects an `AudioSource` (mic input device or system audio) or loads a file
+2. **Mic/device**: `AudioRecorder` uses `AVAudioEngine`; **system audio**: `SystemAudioCapture` uses `ScreenCaptureKit`; **file**: `AudioFileReader`
+3. All paths produce `[Float]` samples at 16kHz mono
+4. Samples passed to `WhisperState`, which calls whisper.cpp C functions via bridging header
+5. Results returned as `String` and displayed in `ContentView`
 
-All Swift files should include a file header:
+### Key Components
+
+- **`WhisperState.swift`** — Core C interop wrapper. Manages an `OpaquePointer` to whisper context; calls `whisper_full`, `whisper_full_get_segment_text`, etc. This is the only file that crosses the Swift/C boundary.
+- **`WhisperSession.swift`** — Transcribes audio in short overlapping windows (10 s windows, 5 s overlap, starts snapped to the quietest nearby point). `TranscriptionAccumulator.swift` merges window segments by timestamp, so a language change at a window boundary is re-transcribed in the right language by the next window instead of duplicating or corrupting text. Feed it contiguous 16 kHz blocks (whole files or streamed chunks); one session per transcription run.
+- **`AudioRecorder.swift`** — `ObservableObject` using `AVAudioEngine` for live mic/device capture; produces 16kHz mono float samples.
+- **`SystemAudioCapture.swift`** — `@MainActor @Observable` class using `ScreenCaptureKit` to capture system audio. Requires Screen Recording permission. Uses `nonisolated(unsafe)` + `NSLock` for audio buffer access from the SCStream callback thread. Also registers a no-op screen output to silence internal SCStream errors.
+- **`AudioSource.swift`** — `enum AudioSource` unifying `.systemAudio` and `.inputDevice(uid:name:)`. Used to drive input source selection in the UI; `enumerateInputDevices()` queries `AVCaptureDevice`.
+- **`AudioFileReader.swift`** — Static utilities for loading and converting audio files to 16kHz mono Float32. `loadAudioInChunks` is the primary path for file transcription (streams 30s chunks); `readAudioFile` loads the whole file at once.
+- **`ModelManager.swift`** — Singleton; discovers `.bin` model files in a user-selected folder, persists the folder via security-scoped bookmark and the default model selection in `UserDefaults`.
+- **`ModelInfo.swift`** — Value type (`struct`) wrapping a model `.bin` filename; `name` strips the `.bin` extension for display.
+- **`TranscriptionMode.swift`** — Simple `enum` with `.transcribe` and `.translate` cases; passed to `WhisperState` to control whisper task mode.
+- **`AppCoordinator.swift`** — `@Observable` signal object; holds Bool trigger flags (`shouldOpenFilePicker`, `shouldStartRecording`, etc.) that `ContentView` observes via `onChange` to bridge menu commands to view actions.
+
+### C/C++ Integration
+
+Bridging header: `WhisperCpp/include/americo-whisper-Bridging-Header.h`
+
+Pre-built static libs in `WhisperCpp/lib/`:
+
+- `libwhisper.a` — transcription engine
+- `libggml-base.a`, `libggml-cpu.a`, `libggml-metal.a`, `libggml-blas.a` — GGML backends (Metal for GPU)
+- `libwhisper.coreml.a` — CoreML support
+
+Use `OpaquePointer` for C struct handles and `withUnsafeBufferPointer` when passing arrays to C functions.
+
+`WhisperState.transcribe` is synchronous — always call it from `Task.detached(priority: .userInitiated)`. Long audio is split into overlapping windows internally by `WhisperSession`; for file input, `AudioFileReader` streams 20s blocks that the session windows over. Whisper detects the language once per `whisper_full` call, from the start of the audio it receives — hence the short windows, so language changes get re-detected.
+
+## Code Style
+
+### File Header
 
 ```swift
 //
@@ -97,204 +105,34 @@ All Swift files should include a file header:
 
 ### Imports
 
-- Group imports by framework type (Apple frameworks first, then third-party)
-- One import per line
-- Imports at the top of the file after the header
+Apple frameworks first, alphabetically, one per line.
 
-```swift
-import AVFoundation
-import Combine
-import Foundation
-import SwiftUI
-```
+### Concurrency
 
-### Naming Conventions
+Prefer Swift Concurrency (`async/await`, `@MainActor`, `Task`) over `DispatchQueue`. Audio APIs may still require `DispatchQueue` for AVAudioEngine callbacks.
 
-- **Types**: PascalCase (e.g., `AudioRecorder`, `WhisperState`)
-- **Properties/Variables**: camelCase (e.g., `audioEngine`, `isRecording`)
-- **Functions**: camelCase, descriptive verbs (e.g., `startRecording()`, `toggleRecording()`)
-- **Private members**: Prefix with `private` access modifier
-- **Published properties**: Use `@Published` for ObservableObject properties
-- **State properties**: Use `$` prefix for bindings, not for state declarations
+- Use `Task.detached(priority: .userInitiated)` for transcription work
+- Use `await MainActor.run {}` for UI updates from background tasks
+- Use `[weak self]` in closures; clean up resources in `deinit`
 
-### Formatting
+### SwiftUI State
 
-- Indent with 4 spaces (Swift standard)
-- Opening braces on the same line
-- One space after keywords (if, guard, for, etc.)
-- Blank line between logical sections
-- Maximum line length: 120 characters (soft limit)
+- `@StateObject` for view-owned `ObservableObject` instances
+- `@Observable` + `@Bindable` for newer coordinator-style classes
+- `@Published` on all `ObservableObject` properties that drive UI
 
-### SwiftUI Patterns
+### Menu Commands (defined in `americo_whisperApp.swift`)
 
-```swift
-// View structure
-struct ContentView: View {
-    @StateObject private var viewModel = ViewModel()
-    @State private var someValue = ""
-    
-    var body: some View {
-        VStack(spacing: 20) {
-            // View content
-        }
-        .padding()
-        .onAppear(perform: someAction)
-    }
-    
-    private func someAction() {
-        // Implementation
-    }
-}
-```
+| Action               | Shortcut |
+| -------------------- | -------- |
+| Open Audio File      | ⌘O       |
+| Select Models Folder | ⌘⇧O      |
+| Start/Stop Recording | ⌘R       |
+| Reload Model         | ⌘⇧M      |
 
-### ObservableObject Pattern
+## Testing Conventions
 
-```swift
-class AudioRecorder: NSObject, ObservableObject {
-    @Published var isRecording = false
-    
-    private var internalProperty: SomeType?
-    
-    func publicMethod() {
-        // Implementation
-    }
-    
-    private func privateHelperMethod() {
-        // Implementation
-    }
-}
-```
-
-### Error Handling
-
-- Use `guard` statements for early returns and validation
-- Prefer `guard let` over `if let` when the value is required to proceed
-- Print meaningful error messages to console
-- Use failable initializers (`init?`) when initialization can fail
-
-```swift
-guard let requiredValue = optionalValue else {
-    print("Descriptive error message")
-    return
-}
-```
-
-### Optional Handling
-
-```swift
-// Preferred: guard let for required values
-guard let context = context else { return nil }
-
-// Preferred: if let for conditional processing
-if let text = whisper_full_get_segment_text(context, i) {
-    transcription += String(cString: text)
-}
-
-// Use nil-coalescing for default values
-let result = whisperState?.transcribe(audioData: samples) ?? "Transcription failed"
-```
-
-### Thread Safety
-
-- Prefer Swift Concurrency (async/await, @MainActor) over DispatchQueue
-- Use `@MainActor` for UI-related code and classes
-- Use `Task` for async operations
-
-```swift
-@MainActor
-func updateUI() {
-    // UI updates
-}
-
-func processData() async {
-    // Background work
-    await updateUI()
-}
-```
-
-For legacy code or C interop, DispatchQueue may still be used:
-
-```swift
-DispatchQueue.global(qos: .userInitiated).async {
-    // Background work
-    DispatchQueue.main.async {
-        // UI updates
-    }
-}
-```
-
-### Memory Management
-
-- Use `[weak self]` in closures to avoid retain cycles
-- Use `deinit` for cleanup of resources
-
-```swift
-inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-    self?.processAudioBuffer(buffer)
-}
-
-deinit {
-    if let context = context {
-        whisper_free(context)
-    }
-}
-```
-
-### C/C++ Interoperability
-
-- Bridging header is located at `WhisperCpp/include/americo-whisper-Bridging-Header.h`
-- Use `OpaquePointer` for C pointers in Swift
-- Use `withUnsafeBufferPointer` for passing arrays to C functions
-
-```swift
-private var context: OpaquePointer?
-
-audioData.withUnsafeBufferPointer { buffer in
-    whisper_full(context, params, buffer.baseAddress, Int32(buffer.count))
-}
-```
-
-### Testing Conventions
-
-- Test files should be in `americo-whisperTests/` directory
-- Test class naming: `ClassNameTests` (e.g., `AudioRecorderTests`)
-- Test method naming: `test_methodName_condition_expectedResult`
-- Use `XCTest` framework
-
-```swift
-class AudioRecorderTests: XCTestCase {
-    var sut: AudioRecorder!
-    
-    override func setUp() {
-        super.setUp()
-        sut = AudioRecorder()
-    }
-    
-    override func tearDown() {
-        sut = nil
-        super.tearDown()
-    }
-    
-    func test_startRecording_whenPermissionGranted_setsIsRecordingTrue() {
-        // Test implementation
-    }
-}
-```
-
-## Dependencies
-
-- **whisper.cpp**: Local static libraries in `WhisperCpp/lib/`
-  - `libwhisper.a` - main whisper library
-  - `libggml-base.a` - core tensor operations
-  - `libggml-cpu.a` - CPU backend
-  - `libggml-metal.a` - Metal GPU backend
-  - `libggml-blas.a` - BLAS/Accelerate backend
-- **Frameworks**: AVFoundation, Metal, Accelerate (system frameworks)
-- **C++ Standard Library**: libc++.tbd
-
-## Requirements
-
-- macOS 15.7+
-- Xcode 26.2+
-- Swift 5.0+
-- whisper.cpp model file (ggml-large-v3.bin) in app bundle
+- Test files: `americo-whisperTests/`
+- Class naming: `ClassNameTests`
+- Method naming: `test_methodName_condition_expectedResult`
+- Use `XCTest`; set up `sut` in `setUp()`, nil in `tearDown()`

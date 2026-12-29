@@ -8,10 +8,9 @@
 import Foundation
 import whisper
 
-class WhisperState {
+nonisolated class WhisperState {
     private var context: OpaquePointer?
     private var isCleanedUp = false
-    private let chunkSamples = 30 * 16_000  // WHISPER_CHUNK_SIZE × WHISPER_SAMPLE_RATE
     
     init?(modelPath: String) {
         let cparams = whisper_context_default_params()
@@ -41,16 +40,22 @@ class WhisperState {
         onChunkComplete: ((String) -> Void)? = nil
     ) -> String? {
         guard !audioData.isEmpty else { return nil }
-        guard let context = context else { return nil }
+        guard context != nil else { return nil }
 
-        if audioData.count > chunkSamples {
-            return transcribeInChunks(
-                audioData: audioData,
-                language: language,
-                translate: translate,
-                onChunkComplete: onChunkComplete
-            )
-        }
+        let session = WhisperSession(state: self)
+        let text = session.process(
+            audioData,
+            language: language,
+            translate: translate,
+            onChunkComplete: onChunkComplete
+        )
+        return text.isEmpty ? nil : text
+    }
+
+    /// Transcribes `audioData` in a single `whisper_full` pass. Segment
+    /// timestamps are relative to the start of `audioData`, in milliseconds.
+    func transcribeSegments(audioData: [Float], language: String, translate: Bool) -> [WhisperSegment] {
+        guard !audioData.isEmpty, let context else { return [] }
 
         var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
         params.print_progress = false
@@ -58,71 +63,30 @@ class WhisperState {
         params.print_realtime = false
         params.translate = translate
 
-        language.withCString { langPtr in
+        return language.withCString { langPtr in
             params.language = langPtr
 
-            audioData.withUnsafeBufferPointer { buffer in
+            return audioData.withUnsafeBufferPointer { buffer in
                 if whisper_full(context, params, buffer.baseAddress, Int32(buffer.count)) != 0 {
                     print("Failed to process audio")
                 }
-            }
-        }
 
-        let nSegments = whisper_full_n_segments(context)
-        var transcription = ""
+                let nSegments = whisper_full_n_segments(context)
+                var segments: [WhisperSegment] = []
+                segments.reserveCapacity(Int(nSegments))
 
-        for i in 0..<nSegments {
-            if let text = whisper_full_get_segment_text(context, i) {
-                transcription += String(cString: text)
-            }
-        }
-
-        return transcription
-    }
-
-    private func transcribeInChunks(
-        audioData: [Float],
-        language: String,
-        translate: Bool,
-        onChunkComplete: ((String) -> Void)? = nil
-    ) -> String? {
-        guard let context = context else { return nil }
-
-        var result = ""
-        var offset = 0
-
-        while offset < audioData.count {
-            let end = min(offset + chunkSamples, audioData.count)
-            let chunk = Array(audioData[offset..<end])
-
-            var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
-            params.print_progress = false
-            params.print_timestamps = false
-            params.print_realtime = false
-            params.translate = translate
-
-            language.withCString { langPtr in
-                params.language = langPtr
-                chunk.withUnsafeBufferPointer { buffer in
-                    if whisper_full(context, params, buffer.baseAddress, Int32(buffer.count)) != 0 {
-                        print("Whisper chunk failed at offset \(offset)")
-                    }
+                for i in 0..<nSegments {
+                    guard let text = whisper_full_get_segment_text(context, i) else { continue }
+                    // Segment timestamps come in 10 ms units
+                    segments.append(WhisperSegment(
+                        text: String(cString: text),
+                        t0Ms: whisper_full_get_segment_t0(context, i) * 10,
+                        t1Ms: whisper_full_get_segment_t1(context, i) * 10
+                    ))
                 }
-            }
 
-            let nSegments = whisper_full_n_segments(context)
-            var chunkText = ""
-            for i in 0..<nSegments {
-                if let text = whisper_full_get_segment_text(context, i) {
-                    chunkText += String(cString: text)
-                }
+                return segments
             }
-
-            onChunkComplete?(chunkText)
-            result += chunkText
-            offset = end
         }
-
-        return result.isEmpty ? nil : result
     }
 }
