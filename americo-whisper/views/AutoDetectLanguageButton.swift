@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct AutoDetectLanguageButton: View {
-    @Binding var selectedLanguage: WhisperLanguage
+    @Binding var selectedLanguage: TranscriptionLanguage
     let onDismiss: () -> Void
 
     var body: some View {
@@ -20,10 +20,10 @@ struct AutoDetectLanguageButton: View {
                 Image(systemName: "wand.and.stars")
                     .frame(width: 24)
                     .foregroundStyle(.blue)
-                Text(WhisperLanguage.autoDetect.name)
+                Text(TranscriptionLanguage.autoDetect.name)
                     .foregroundStyle(.primary)
                 Spacer()
-                if selectedLanguage.id == -1 {
+                if selectedLanguage == .autoDetect {
                     Image(systemName: "checkmark")
                         .foregroundStyle(.blue)
                 }

@@ -9,12 +9,12 @@ import SwiftUI
 
 struct LanguagePickerView: View {
     @Environment(\.dismiss) private var dismiss
-    @Binding var selectedLanguage: WhisperLanguage
+    @Binding var selectedLanguage: TranscriptionLanguage
     @State private var searchText = ""
-    @State private var languages: [WhisperLanguage] = []
+    @State private var languages: [TranscriptionLanguage] = []
     @State private var focusedIndex: Int?
 
-    var filteredLanguages: [WhisperLanguage] {
+    var filteredLanguages: [TranscriptionLanguage] {
         if searchText.isEmpty {
             return languages
         }
@@ -24,7 +24,7 @@ struct LanguagePickerView: View {
         }
     }
 
-    private var allItems: [WhisperLanguage] {
+    private var allItems: [TranscriptionLanguage] {
         [.autoDetect] + filteredLanguages
     }
 
@@ -60,7 +60,7 @@ struct LanguagePickerView: View {
     }
 
     private func loadLanguages() {
-        languages = WhisperLanguage.allLanguages()
+        languages = TranscriptionLanguage.all
         focusedIndex = allItems.firstIndex(of: selectedLanguage)
     }
 }

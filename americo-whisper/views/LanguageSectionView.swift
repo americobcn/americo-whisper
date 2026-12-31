@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct LanguageSectionView: View {
-    @Binding var selectedLanguage: WhisperLanguage
+    @Binding var selectedLanguage: TranscriptionLanguage
     @State private var showLanguagePicker = false
 
     var body: some View {
@@ -18,7 +18,7 @@ struct LanguageSectionView: View {
 
             Button(action: { showLanguagePicker = true }) {
                 HStack {
-                    if selectedLanguage.id == -1 {
+                    if selectedLanguage == .autoDetect {
                         Image(systemName: "wand.and.stars")
                     }
                     Text(selectedLanguage.name)

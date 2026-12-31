@@ -8,10 +8,8 @@
 import SwiftUI
 
 struct LanguageModelToolbar: View {
-    @Binding var selectedLanguage: WhisperLanguage
-    let availableModels: [ModelInfo]
+    @Binding var selectedLanguage: TranscriptionLanguage
     @Binding var selectedModel: ModelInfo?
-    @Binding var mode: TranscriptionMode
     let onSetDefaultModel: (ModelInfo) -> Void
     let availableSources: [AudioSource]
     @Binding var selectedSource: AudioSource
@@ -21,8 +19,8 @@ struct LanguageModelToolbar: View {
     var body: some View {
         HStack(spacing: 30) {
             LanguageSectionView(selectedLanguage: $selectedLanguage)
-            ModelSectionView(availableModels: availableModels, selectedModel: $selectedModel, onSetDefaultModel: onSetDefaultModel)
-            ModeSectionView(mode: $mode)
+            ModelSectionView(selectedModel: $selectedModel, onSetDefaultModel: onSetDefaultModel)
+                .disabled(isRecording || isTranscribing)
             SourceSectionView(availableSources: availableSources, selectedSource: $selectedSource, isRecording: isRecording, isTranscribing: isTranscribing)
         }
     }

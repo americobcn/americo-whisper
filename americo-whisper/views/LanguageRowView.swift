@@ -8,8 +8,8 @@
 import SwiftUI
 
 struct LanguageRowView: View {
-    let language: WhisperLanguage
-    @Binding var selectedLanguage: WhisperLanguage
+    let language: TranscriptionLanguage
+    @Binding var selectedLanguage: TranscriptionLanguage
     let onDismiss: () -> Void
 
     var body: some View {

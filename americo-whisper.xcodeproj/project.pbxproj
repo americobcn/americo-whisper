@@ -12,6 +12,7 @@
 		1EB8F62A2F5370D400F66701 /* Accelerate.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1EADD70D2F4B7A4D009C8298 /* Accelerate.framework */; };
 		1EB8F62D2F5370D600F66701 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1EADD7092F4B7A34009C8298 /* AVFoundation.framework */; };
 		1EB8F62F2F5370D700F66701 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1EADD70B2F4B7A46009C8298 /* Metal.framework */; };
+		1EC0A0012F9A000100000001 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 1EC0A0032F9A000100000001 /* FluidAudio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -34,9 +35,18 @@
 		1EADD7092F4B7A34009C8298 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		1EADD70B2F4B7A46009C8298 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		1EADD70D2F4B7A4D009C8298 /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
+		1EC0A0102F9A000100000001 /* americo-whisperTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "americo-whisperTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		1EC0A0182F9A000100000001 /* Exceptions for "americo-whisper" folder in "americo-whisperTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				src/SpeechChunker.swift,
+				src/TranslationPiece.swift,
+			);
+			target = 1EC0A0112F9A000100000001 /* americo-whisperTests */;
+		};
 		1ED87A932F5E07E300A2372A /* Exceptions for "americo-whisper" folder in "americo-whisper" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -51,8 +61,14 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				1ED87A932F5E07E300A2372A /* Exceptions for "americo-whisper" folder in "americo-whisper" target */,
+				1EC0A0182F9A000100000001 /* Exceptions for "americo-whisper" folder in "americo-whisperTests" target */,
 			);
 			path = "americo-whisper";
+			sourceTree = "<group>";
+		};
+		1EC0A0172F9A000100000001 /* americo-whisperTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "americo-whisperTests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -66,6 +82,7 @@
 				1EB8F62F2F5370D700F66701 /* Metal.framework in Frameworks */,
 				1EB8F62A2F5370D400F66701 /* Accelerate.framework in Frameworks */,
 				1E8F723B2F53AD6C00545C60 /* whisper.framework in Frameworks */,
+				1EC0A0012F9A000100000001 /* FluidAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -76,6 +93,7 @@
 			isa = PBXGroup;
 			children = (
 				1EADD6E62F4B7606009C8298 /* americo-whisper */,
+				1EC0A0172F9A000100000001 /* americo-whisperTests */,
 				1EADD7082F4B7A34009C8298 /* Frameworks */,
 				1EADD6E52F4B7606009C8298 /* Products */,
 			);
@@ -85,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				1EADD6E42F4B7606009C8298 /* Americo's Whisper.app */,
+				1EC0A0102F9A000100000001 /* americo-whisperTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -121,10 +140,29 @@
 			);
 			name = "americo-whisper";
 			packageProductDependencies = (
+				1EC0A0032F9A000100000001 /* FluidAudio */,
 			);
 			productName = "americo-whisper";
 			productReference = 1EADD6E42F4B7606009C8298 /* Americo's Whisper.app */;
 			productType = "com.apple.product-type.application";
+		};
+		1EC0A0112F9A000100000001 /* americo-whisperTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1EC0A0142F9A000100000001 /* Build configuration list for PBXNativeTarget "americo-whisperTests" */;
+			buildPhases = (
+				1EC0A0152F9A000100000001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1EC0A0172F9A000100000001 /* americo-whisperTests */,
+			);
+			name = "americo-whisperTests";
+			productName = "americo-whisperTests";
+			productReference = 1EC0A0102F9A000100000001 /* americo-whisperTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -151,12 +189,16 @@
 			);
 			mainGroup = 1EADD6DB2F4B7606009C8298;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1EADD6E52F4B7606009C8298 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				1EADD6E32F4B7606009C8298 /* americo-whisper */,
+				1EC0A0112F9A000100000001 /* americo-whisperTests */,
 			);
 		};
 /* End PBXProject section */
@@ -173,6 +215,13 @@
 
 /* Begin PBXSourcesBuildPhase section */
 		1EADD6E02F4B7606009C8298 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1EC0A0152F9A000100000001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -331,7 +380,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
@@ -398,7 +447,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = NO;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
@@ -446,6 +495,30 @@
 			};
 			name = Release;
 		};
+		1EC0A0122F9A000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.6;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.americobcn.americo-whisperTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1EC0A0132F9A000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.6;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.americobcn.americo-whisperTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -467,7 +540,35 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		1EC0A0142F9A000100000001 /* Build configuration list for PBXNativeTarget "americo-whisperTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1EC0A0122F9A000100000001 /* Debug */,
+				1EC0A0132F9A000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.18.8;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1EC0A0032F9A000100000001 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 1EADD6DC2F4B7606009C8298 /* Project object */;
 }

@@ -49,12 +49,11 @@ class SystemAudioCapture: NSObject {
         }
     }
 
-    func stopCapturing() -> [Float] {
-        let remaining = drainSamples()
+    /// Samples captured so far stay available through `drainSamples()`.
+    func stopCapturing() {
         Task { [stream] in try? await stream?.stopCapture() }
         stream = nil
         isCapturing = false
-        return remaining
     }
 
     enum CaptureError: LocalizedError {

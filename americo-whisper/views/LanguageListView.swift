@@ -8,8 +8,8 @@
 import SwiftUI
 
 struct LanguageListView: View {
-    let filteredLanguages: [WhisperLanguage]
-    @Binding var selectedLanguage: WhisperLanguage
+    let filteredLanguages: [TranscriptionLanguage]
+    @Binding var selectedLanguage: TranscriptionLanguage
     var focusedIndex: Int?
     let onDismiss: () -> Void
 
@@ -20,7 +20,7 @@ struct LanguageListView: View {
                     AutoDetectLanguageButton(selectedLanguage: $selectedLanguage, onDismiss: onDismiss)
                         .background(focusedIndex == 0 ? Color.accentColor.opacity(0.15) : .clear)
                         .clipShape(.rect(cornerRadius: 4))
-                        .id(WhisperLanguage.autoDetect.id)
+                        .id(TranscriptionLanguage.autoDetect.id)
 
                     if !filteredLanguages.isEmpty {
                         Divider()
@@ -39,7 +39,7 @@ struct LanguageListView: View {
             .onChange(of: focusedIndex) { _, newIndex in
                 guard let newIndex else { return }
                 if newIndex == 0 {
-                    withAnimation { proxy.scrollTo(WhisperLanguage.autoDetect.id) }
+                    withAnimation { proxy.scrollTo(TranscriptionLanguage.autoDetect.id) }
                 } else {
                     let languageIndex = newIndex - 1
                     if filteredLanguages.indices.contains(languageIndex) {

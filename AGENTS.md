@@ -4,7 +4,7 @@ This file provides guidance to AI agents when working with code in this reposito
 
 ## Project Overview
 
-macOS SwiftUI app that performs audio transcription using whisper.cpp. Supports real-time microphone recording, system audio capture, and audio file loading, with language selection, model management, and translation mode.
+macOS SwiftUI app that transcribes audio on device with two engines: Cohere Transcribe 2 (Core ML, through the FluidAudio Swift package) for its 14 languages, and Whisper (whisper.cpp) for all others. Supports live microphone recording, system audio capture, and audio file loading, with language selection or auto-detect, model download, and translation of the finished transcript with Apple's Translation framework.
 
 - **Target**: macOS 15.6+, Xcode 26.2+, Swift 5.0+
 - **Bundle ID**: `com.americobcn.americo-whisper`
@@ -60,35 +60,36 @@ americo-whisper/
 1. User selects an `AudioSource` (mic input device or system audio) or loads a file
 2. **Mic/device**: `AudioRecorder` uses `AVAudioEngine`; **system audio**: `SystemAudioCapture` uses `ScreenCaptureKit`; **file**: `AudioFileReader`
 3. All paths produce `[Float]` samples at 16kHz mono
-4. Samples passed to `WhisperState`, which calls whisper.cpp C functions via bridging header
-5. Results returned as `String` and displayed in `ContentView`
+4. Samples go to `TranscriptionEngine`, which cuts them into blocks with `SpeechChunker`, detects each block's language with Whisper (unless the user chose one), and transcribes it with Cohere or Whisper
+5. The full text so far is returned as `String` and displayed in `ContentView`
+6. When the user picks a target language, `TranscriptTranslator` translates the engine's `blocks`
 
 ### Key Components
 
-- **`WhisperState.swift`** — Core C interop wrapper. Manages an `OpaquePointer` to whisper context; calls `whisper_full`, `whisper_full_get_segment_text`, etc. This is the only file that crosses the Swift/C boundary.
-- **`WhisperSession.swift`** — Transcribes audio in short overlapping windows (10 s windows, 5 s overlap, starts snapped to the quietest nearby point). `TranscriptionAccumulator.swift` merges window segments by timestamp, so a language change at a window boundary is re-transcribed in the right language by the next window instead of duplicating or corrupting text. Feed it contiguous 16 kHz blocks (whole files or streamed chunks); one session per transcription run.
-- **`AudioRecorder.swift`** — `ObservableObject` using `AVAudioEngine` for live mic/device capture; produces 16kHz mono float samples.
-- **`SystemAudioCapture.swift`** — `@MainActor @Observable` class using `ScreenCaptureKit` to capture system audio. Requires Screen Recording permission. Uses `nonisolated(unsafe)` + `NSLock` for audio buffer access from the SCStream callback thread. Also registers a no-op screen output to silence internal SCStream errors.
+- **`TranscriptionEngine.swift`** — `actor` that owns both loaded models and the current recording's text and word timings (`words`, absolute times). The only caller of either model. Call `start()`, `process(_:language:)` with contiguous 16 kHz blocks, then `finish(language:)`; await each call before the next. It skips silent blocks and splits and retries a block that ran out of output tokens or has speech without words.
+- **`SpeechChunker.swift`** — Cuts the stream into blocks of 8–20 s at the quietest point and keeps each block's offset. Do not lengthen the blocks: with several languages in one 35 s window the model silently skips whole sentences.
+- **`WhisperState.swift`** — Wraps the whisper.cpp context: language detection, transcription, and translation into English. Not thread-safe; only `TranscriptionEngine` uses it.
+- **`WhisperModel.swift`** — The Whisper file (large-v3 q5, about 1.1 GB) and its resumable download. Do not swap it for "turbo", which cannot translate, or "small", which mistakes Catalan and Galician for Spanish.
+- **`TranscriptTranslator.swift`** — `@Observable` class that translates a finished transcript, one `TranslationSession` per source language. Languages macOS cannot translate from (Catalan, Greek…) are first translated from the audio into English by Whisper, so their blocks keep their samples.
+- **`AudioRecorder.swift`** — `@MainActor @Observable` class using `AVAudioEngine` for live mic/device capture. The audio thread writes 16kHz mono samples to a locked buffer; read them with `drainSamples()`.
+- **`SystemAudioCapture.swift`** — `@MainActor @Observable` class using `ScreenCaptureKit` to capture system audio. Requires Screen Recording permission. Uses a locked buffer, read with `drainSamples()`, for access from the SCStream callback thread. Also registers a no-op screen output to silence internal SCStream errors.
 - **`AudioSource.swift`** — `enum AudioSource` unifying `.systemAudio` and `.inputDevice(uid:name:)`. Used to drive input source selection in the UI; `enumerateInputDevices()` queries `AVCaptureDevice`.
 - **`AudioFileReader.swift`** — Static utilities for loading and converting audio files to 16kHz mono Float32. `loadAudioInChunks` is the primary path for file transcription (streams 30s chunks); `readAudioFile` loads the whole file at once.
-- **`ModelManager.swift`** — Singleton; discovers `.bin` model files in a user-selected folder, persists the folder via security-scoped bookmark and the default model selection in `UserDefaults`.
-- **`ModelInfo.swift`** — Value type (`struct`) wrapping a model `.bin` filename; `name` strips the `.bin` extension for display.
-- **`TranscriptionMode.swift`** — Simple `enum` with `.transcribe` and `.translate` cases; passed to `WhisperState` to control whisper task mode.
+- **`ModelManager.swift`** — Singleton; downloads models into a user-selected folder (resumable, marked with `.download-complete` when finished), and persists the folder via security-scoped bookmark and the default model in `UserDefaults`.
+- **`ModelInfo.swift`** — `enum` of the two models on offer: 2.0 (about 4.3 GB) and 2.0 Nano (about 0.5 GB).
+- **`TranscriptionLanguage.swift`** — Whisper's languages, which include Cohere's 14, plus auto-detect.
+- **`TranslationLanguage.swift`** — The languages macOS can translate into and from.
 - **`AppCoordinator.swift`** — `@Observable` signal object; holds Bool trigger flags (`shouldOpenFilePicker`, `shouldStartRecording`, etc.) that `ContentView` observes via `onChange` to bridge menu commands to view actions.
 
-### C/C++ Integration
+### whisper.framework
 
-Bridging header: `WhisperCpp/include/americo-whisper-Bridging-Header.h`
+Prebuilt whisper.cpp, checked into the repo and embedded in the app. `WhisperState` sets `GGML_METAL_NO_RESIDENCY`; without it the app crashes when it quits with a model loaded.
 
-Pre-built static libs in `WhisperCpp/lib/`:
+### FluidAudio
 
-- `libwhisper.a` — transcription engine
-- `libggml-base.a`, `libggml-cpu.a`, `libggml-metal.a`, `libggml-blas.a` — GGML backends (Metal for GPU)
-- `libwhisper.coreml.a` — CoreML support
+Added with Swift Package Manager, pinned to an exact version because its Cohere support is marked beta. Re-check transcripts of mixed-language audio before updating it. It provides the log-Mel front end (vDSP), Core ML inference (`CoherePipeline`), word timings, and the Hugging Face downloader (`ModelHub`).
 
-Use `OpaquePointer` for C struct handles and `withUnsafeBufferPointer` when passing arrays to C functions.
-
-`WhisperState.transcribe` is synchronous — always call it from `Task.detached(priority: .userInitiated)`. Long audio is split into overlapping windows internally by `WhisperSession`; for file input, `AudioFileReader` streams 20s blocks that the session windows over. Whisper detects the language once per `whisper_full` call, from the start of the audio it receives — hence the short windows, so language changes get re-detected.
+Models run on the CPU and Neural Engine, and word timings on the GPU. The first load compiles for the Neural Engine and can take minutes. Weights are never bundled in the app.
 
 ## Code Style
 
@@ -133,6 +134,7 @@ Prefer Swift Concurrency (`async/await`, `@MainActor`, `Task`) over `DispatchQue
 ## Testing Conventions
 
 - Test files: `americo-whisperTests/`
+- The test target has no host app; to test another source file, add it to the `americo-whisperTests` target membership
 - Class naming: `ClassNameTests`
 - Method naming: `test_methodName_condition_expectedResult`
 - Use `XCTest`; set up `sut` in `setUp()`, nil in `tearDown()`

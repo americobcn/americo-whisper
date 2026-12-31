@@ -8,7 +8,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 
-enum AudioFileError: LocalizedError {
+nonisolated enum AudioFileError: LocalizedError {
     case fileNotFound
     case unableToOpenFile
     case unsupportedFormat
@@ -31,14 +31,14 @@ enum AudioFileError: LocalizedError {
     }
 }
 
-struct AudioFileReader {
+nonisolated struct AudioFileReader {
     static let supportedExtensions: Set<String> = [
         "wav", "mp3", "m4a", "aac", "flac", "caf", "aiff", "aif", "mp4", "m4b", "ogg"
     ]
     
     static func readAudioFile(from url: URL) async throws -> [Float] {
         try await Task.detached(priority: .userInitiated) {
-            try await Self.loadAudioFileSync(from: url)
+            try Self.loadAudioFileSync(from: url)
         }.value
     }
     

@@ -5,13 +5,14 @@
 //  Created by Americo Cot on 22/2/26.
 //
 
+import FluidAudio
 import Foundation
 
 class ModelManager {
     static let shared = ModelManager()
     
     private let modelsFolderPathKey = "modelsFolderPath"
-    private let modelExtension = "bin"
+    private let completeMarker = ".download-complete"
     private let defaultModelKey = "defaultModelName"
     private let modelsFolderBookmarkKey = "modelsFolderBookmark"
     
@@ -28,36 +29,8 @@ class ModelManager {
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
     
-    func availableModels() -> [ModelInfo] {
-        guard let folderPath = modelsFolderPath else {
-            return []
-        }
-        
-        guard let modelFiles = try? FileManager.default.contentsOfDirectory(
-            at: URL(fileURLWithPath: folderPath),
-            includingPropertiesForKeys: nil,
-            options: .skipsHiddenFiles
-        ) else {
-            return []
-        }
-        
-        let models = modelFiles
-            .filter { $0.pathExtension == modelExtension }
-            .map { $0.lastPathComponent }
-            .sorted()
-            .map { ModelInfo(fileName: $0) }
-        
-        return models
-    }
-    
-    func getDefaultModel() -> ModelInfo? {
-        let models = availableModels()
-        guard !models.isEmpty else { return nil }
-        guard let savedName = UserDefaults.standard.string(forKey: defaultModelKey),
-              let savedModel = models.first(where: { $0.fileName == savedName }) else {
-            return nil
-        }
-        return savedModel
+    func getDefaultModel() -> ModelInfo {
+        UserDefaults.standard.string(forKey: defaultModelKey).flatMap(ModelInfo.init) ?? .full
     }
 
     func saveFolderBookmark(url: URL) {
@@ -95,20 +68,65 @@ class ModelManager {
     }
     
     func setDefaultModel(_ model: ModelInfo) {
-        UserDefaults.standard.set(model.fileName, forKey: defaultModelKey)
+        UserDefaults.standard.set(model.rawValue, forKey: defaultModelKey)
     }
-    
-    func modelPath(for model: ModelInfo) -> String? {
-        guard let folderPath = modelsFolderPath else {
-            return nil
+
+    /// Where the model's files live inside the folder the user chose.
+    func directory(for model: ModelInfo) -> URL? {
+        guard let modelsFolderPath else { return nil }
+        return URL(filePath: modelsFolderPath).appending(path: model.cohereModel.repo.folderName)
+    }
+
+    var whisperModelURL: URL? {
+        modelsFolderPath.map { URL(filePath: $0).appending(path: WhisperModel.fileName) }
+    }
+
+    func isDownloaded(_ model: ModelInfo) -> Bool {
+        isCohereDownloaded(model) && isWhisperDownloaded
+    }
+
+    /// What `download(_:onProgress:)` would fetch: the chosen model, Whisper, or both.
+    func missingFiles(for model: ModelInfo) -> (names: String, bytes: Int64) {
+        var missing: [(name: String, bytes: Int64)] = []
+        if !isCohereDownloaded(model) { missing.append((model.name, model.downloadBytes)) }
+        if !isWhisperDownloaded { missing.append((WhisperModel.name, WhisperModel.bytes)) }
+        return (missing.map(\.name).joined(separator: " + "), missing.reduce(0) { $0 + $1.bytes })
+    }
+
+    private func isCohereDownloaded(_ model: ModelInfo) -> Bool {
+        guard let directory = directory(for: model) else { return false }
+        return FileManager.default.fileExists(atPath: directory.appending(path: completeMarker).path)
+    }
+
+    private var isWhisperDownloaded: Bool {
+        whisperModelURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
+
+    /// Makes the next download check the Cohere files again, for when they fail to load.
+    func invalidate(_ model: ModelInfo) {
+        guard let directory = directory(for: model) else { return }
+        try? FileManager.default.removeItem(at: directory.appending(path: completeMarker))
+    }
+
+    /// Downloads what is missing into the chosen folder, resuming whatever a cancelled download left there.
+    func download(_ model: ModelInfo, onProgress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let modelsFolderPath, let directory = directory(for: model), let whisperModelURL else {
+            throw CocoaError(.fileNoSuchFile)
         }
-        
-        let fullPath = URL(fileURLWithPath: folderPath).appendingPathComponent(model.fileName).path
-        
-        if FileManager.default.fileExists(atPath: fullPath) {
-            return fullPath
+        let cohereShare = Double(isCohereDownloaded(model) ? 0 : model.downloadBytes)
+            / Double(max(missingFiles(for: model).bytes, 1))
+
+        if !isCohereDownloaded(model) {
+            try await ModelHub.download(model.cohereModel.repo, to: URL(filePath: modelsFolderPath)) { progress in
+                // FluidAudio reserves the second half of its progress for loading, which is not done here.
+                onProgress(min(progress.fractionCompleted * 2, 1) * cohereShare)
+            }
+            try Data().write(to: directory.appending(path: completeMarker))
         }
-        
-        return nil
+        if !isWhisperDownloaded {
+            try await WhisperModel.download(to: whisperModelURL) { fraction in
+                onProgress(cohereShare + fraction * (1 - cohereShare))
+            }
+        }
     }
 }

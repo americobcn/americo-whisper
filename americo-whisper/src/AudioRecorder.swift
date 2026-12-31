@@ -7,13 +7,14 @@
 
 @preconcurrency import AVFoundation
 import CoreAudio
+import os
 
 @MainActor @Observable
 class AudioRecorder: NSObject {
     var isRecording = false
-    var audioSamples: [Float] = []
 
     private var audioEngine: AVAudioEngine?
+    private let audioBuffer = OSAllocatedUnfairLock<[Float]>(initialState: [])
     private let targetFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: 16000,
@@ -21,16 +22,14 @@ class AudioRecorder: NSObject {
         interleaved: false
     )!
 
-    func startRecording(deviceUID: String? = nil) async {
+    func startRecording(deviceUID: String? = nil) async throws {
         let granted = await AVCaptureDevice.requestAccess(for: .audio)
-        guard granted else {
-            print("Microphone access denied")
-            return
-        }
-        setupAudioEngine(deviceUID: deviceUID)
+        guard granted else { throw RecordingError.microphoneAccessDenied }
+        audioBuffer.withLock { $0 = [] }
+        try setupAudioEngine(deviceUID: deviceUID)
     }
 
-    private func setupAudioEngine(deviceUID: String? = nil) {
+    private func setupAudioEngine(deviceUID: String? = nil) throws {
         let engine = AVAudioEngine()
         audioEngine = engine
 
@@ -42,13 +41,13 @@ class AudioRecorder: NSObject {
         let hwFormat = inputNode.outputFormat(forBus: 0)
 
         guard let converter = AVAudioConverter(from: hwFormat, to: targetFormat) else {
-            print("Failed to create audio converter")
-            return
+            throw RecordingError.unsupportedInputFormat
         }
 
         let targetFmt = self.targetFormat
+        let audioBuffer = self.audioBuffer
 
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: hwFormat) { [weak self] buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: hwFormat) { @Sendable buffer, _ in
             let frameCapacity = AVAudioFrameCount(
                 Double(buffer.frameLength) * targetFmt.sampleRate / hwFormat.sampleRate
             ) + 256
@@ -70,21 +69,16 @@ class AudioRecorder: NSObject {
                 return buffer
             }
 
-            guard let self,
-                  let channelData = outputBuffer.floatChannelData,
+            guard let channelData = outputBuffer.floatChannelData,
                   outputBuffer.frameLength > 0 else { return }
             let samples = Array(UnsafeBufferPointer(start: channelData[0], count: Int(outputBuffer.frameLength)))
-            self.audioSamples.append(contentsOf: samples)
+            audioBuffer.withLock { $0.append(contentsOf: samples) }
         }
 
         engine.prepare()
 
-        do {
-            try engine.start()
-            isRecording = true
-        } catch {
-            print("Failed to start audio engine: \(error)")
-        }
+        try engine.start()
+        isRecording = true
     }
 
     private func setInputDevice(uid: String, on engine: AVAudioEngine) {
@@ -112,16 +106,32 @@ class AudioRecorder: NSObject {
         )
     }
 
-    @discardableResult
-    func stopRecording() -> [Float] {
+    func drainSamples() -> [Float] {
+        audioBuffer.withLock { buf in
+            defer { buf = [] }
+            return buf
+        }
+    }
+
+    /// Samples captured so far stay available through `drainSamples()`.
+    func stopRecording() {
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine?.stop()
         audioEngine = nil
         isRecording = false
-
-        let samples = audioSamples
-        audioSamples = []
-        return samples
     }
 
+    enum RecordingError: LocalizedError {
+        case microphoneAccessDenied
+        case unsupportedInputFormat
+
+        var errorDescription: String? {
+            switch self {
+            case .microphoneAccessDenied:
+                "Microphone access denied. Allow it in System Settings > Privacy & Security > Microphone."
+            case .unsupportedInputFormat:
+                "The selected microphone's audio format is not supported."
+            }
+        }
+    }
 }

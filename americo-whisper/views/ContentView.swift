@@ -7,6 +7,7 @@
 
 import AVFoundation
 import SwiftUI
+import Translation
 import UniformTypeIdentifiers
 
 struct ContentView: View {
@@ -18,35 +19,49 @@ struct ContentView: View {
     @State private var transcription: TextDocument = TextDocument()
     @State private var isTranscribing = false
     @State private var isLoadingModel = false
-    @State private var whisperState: WhisperState?
-    @State private var streamSession: WhisperSession?
+    @State private var engine: TranscriptionEngine?
+    @State private var translator = TranscriptTranslator()
+    @State private var showsTranslation = false
+    @State private var needsDownload = false
+    @State private var downloadProgress: Double?
+    @State private var downloadTask: Task<Void, Never>?
     @State private var currentFileName: String?
     @State private var errorMessage: String?
     @State private var isDraggingOver = false
-    @State private var selectedLanguage: WhisperLanguage = .autoDetect
-    @State private var availableModels: [ModelInfo] = []
+    @State private var selectedLanguage: TranscriptionLanguage = .autoDetect
     @State private var selectedModel: ModelInfo?
-    @State private var mode: TranscriptionMode = .transcribe
     @State private var isSaveHovered = false
     @State private var isCancelHovered = false
-    @State private var captureTimer: Timer?
-    @State private var isChunkTranscribing = false
-    @State private var chunkTask: Task<String, Never>?
+    @State private var recordingTask: Task<Void, Never>?
     @State private var transcriptionTask: Task<Void, Never>?
+
+    private var isRecording: Bool { recorder.isRecording || systemCapture.isCapturing }
+    private var isBusy: Bool { isTranscribing || isLoadingModel || downloadTask != nil }
 
     var body: some View {
         VStack(spacing: 20) {
             LanguageModelToolbar(
                 selectedLanguage: $selectedLanguage,
-                availableModels: availableModels,
                 selectedModel: $selectedModel,
-                mode: $mode,
                 onSetDefaultModel: { ModelManager.shared.setDefaultModel($0) },
                 availableSources: availableSources,
                 selectedSource: $audioSource,
-                isRecording: recorder.isRecording || systemCapture.isCapturing,
-                isTranscribing: isTranscribing || isLoadingModel
+                isRecording: isRecording,
+                isTranscribing: isBusy
             )
+
+            if needsDownload, let selectedModel {
+                let missing = ModelManager.shared.missingFiles(for: selectedModel)
+                ModelDownloadView(
+                    names: missing.names,
+                    bytes: missing.bytes,
+                    folderPath: ModelManager.shared.modelsFolderPath ?? "",
+                    progress: downloadProgress,
+                    onDownload: downloadModel,
+                    onCancel: { downloadTask?.cancel() },
+                    onChangeFolder: selectModelsFolder
+                )
+            }
 
             AudioDropZone(isDraggingOver: $isDraggingOver, onFileDropped: handleDroppedFile)
             
@@ -54,8 +69,8 @@ struct ContentView: View {
                 .frame(width: 200)
             
             RecordingControls(
-                isRecording: recorder.isRecording || systemCapture.isCapturing,
-                isTranscribing: isTranscribing || isLoadingModel,
+                isRecording: isRecording,
+                isTranscribing: isBusy,
                 onToggle: toggleRecording
             )
 
@@ -68,7 +83,7 @@ struct ContentView: View {
             if isLoadingModel {
                 HStack {
                     ProgressView()
-                    Text("Loading model...")
+                    Text("Loading model… The first time can take a few minutes.")
                 }
             }
 
@@ -85,17 +100,25 @@ struct ContentView: View {
             
             Spacer()
 
-            TranscriptionOutputView(transcription: transcription.text)
+            TranscriptionOutputView(
+                transcription: transcription.text,
+                translator: translator,
+                showsTranslation: $showsTranslation,
+                canTranslate: engine != nil && !isBusy && recordingTask == nil,
+                onTranslate: translate
+            )
+        }
+        .translationTask(translator.configuration) { session in
+            await translator.run(session)
+        }
+        .onChange(of: translator.text) { _, newText in
+            showsTranslation = !newText.isEmpty
         }
         .padding()
         .frame(minWidth: 500, minHeight: 550)
         .onAppear(perform: loadModels)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             ModelManager.shared.stopAccessingFolder()
-            if !isTranscribing {
-                whisperState?.cleanup()
-            }
-            whisperState = nil
         }
         .onChange(of: coordinator.shouldOpenFilePicker) { _, newValue in
             if newValue {
@@ -160,8 +183,15 @@ struct ContentView: View {
         transcriptionTask = nil
     }
 
+    private func translate(to target: TranslationLanguage) {
+        guard let engine else { return }
+        translator.translate(engine, to: target)
+    }
+
+    /// Saves the text on screen: the transcription or its translation.
     private func saveText() {
-        guard !transcription.text.isEmpty else { return }
+        let text = showsTranslation ? translator.text : transcription.text
+        guard !text.isEmpty else { return }
         let savePanel = NSSavePanel()
         savePanel.title = "Save Transcription"
         savePanel.message = "Choose a location to save the transcription."
@@ -175,7 +205,7 @@ struct ContentView: View {
         let resp = savePanel.runModal()
         if resp == .OK, let url = savePanel.url {
             do {
-                try transcription.text.write(to: url, atomically: true, encoding: .utf8)
+                try text.write(to: url, atomically: true, encoding: .utf8)
             } catch {
                 let alert = NSAlert(error: error)
                 alert.runModal()
@@ -194,27 +224,22 @@ struct ContentView: View {
             return
         }
 
-        availableModels = ModelManager.shared.availableModels()
-
-        guard !availableModels.isEmpty else {
-            errorMessage = "No models found in selected folder."
-            return
+        let model = selectedModel ?? ModelManager.shared.getDefaultModel()
+        if model == selectedModel {
+            loadModel(model)
+        } else {
+            selectedModel = model // onChange loads it
         }
-
-        if availableModels.count == 1 {
-            selectedModel = availableModels[0]
-        } else if let defaultModel = ModelManager.shared.getDefaultModel() {
-            selectedModel = defaultModel
-        }
-        // Multiple models with no saved default: leave selectedModel nil; user picks from UI
     }
 
     func selectModelsFolder() {
+        guard !isBusy, !isRecording else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = "Select the folder containing Whisper model files (.bin)"
+        panel.canCreateDirectories = true
+        panel.message = "Choose where to save the transcription models"
         panel.prompt = "Select"
 
         if panel.runModal() == .OK, let url = panel.url {
@@ -226,142 +251,122 @@ struct ContentView: View {
     }
 
     private func loadModel(_ model: ModelInfo) {
-        guard !isTranscribing, !isLoadingModel,
-              !recorder.isRecording, !systemCapture.isCapturing else { return }
+        guard !isBusy, recordingTask == nil else { return }
 
-        guard let modelPath = ModelManager.shared.modelPath(for: model) else {
-            errorMessage = "Model file not found: \(model.fileName)"
-            return
-        }
-
-        whisperState?.cleanup()
-        whisperState = nil
-        isLoadingModel = true
+        engine = nil
         errorMessage = nil
+        needsDownload = !ModelManager.shared.isDownloaded(model)
+        guard !needsDownload,
+              let directory = ModelManager.shared.directory(for: model),
+              let whisperModel = ModelManager.shared.whisperModelURL else { return }
 
-        Task.detached(priority: .userInitiated) {
-            let newState = WhisperState(modelPath: modelPath)
-            await MainActor.run {
-                self.whisperState = newState
-                self.isLoadingModel = false
-                if newState == nil {
-                    self.errorMessage = "Failed to load model: \(model.name)"
-                }
+        isLoadingModel = true
+        Task {
+            do {
+                engine = try await TranscriptionEngine(
+                    model: model.cohereModel,
+                    directory: directory,
+                    whisperModel: whisperModel
+                )
+            } catch let error as WhisperError {
+                errorMessage = error.localizedDescription
+            } catch {
+                errorMessage = "Failed to load \(model.name): \(error.localizedDescription)"
+                ModelManager.shared.invalidate(model)
+                needsDownload = true // downloading again replaces missing or damaged files
             }
+            isLoadingModel = false
         }
     }
 
     private func reloadCurrentModel() {
-        if let model = selectedModel {
-            loadModel(model)
-        } else if let firstModel = availableModels.first {
-            selectedModel = firstModel
-        }
+        if let selectedModel { loadModel(selectedModel) }
     }
 
-    private func transcribeChunk(_ samples: [Float]) async {
-        guard !samples.isEmpty else { return }
-        let language = selectedLanguage.code
-        let isTranslation = mode == .translate
-        let session = streamSession
-        let task = Task.detached(priority: .userInitiated) {
-            session?.process(samples, language: language, translate: isTranslation) ?? ""
+    private func downloadModel() {
+        guard downloadTask == nil, let model = selectedModel else { return }
+        errorMessage = nil
+        downloadProgress = 0
+
+        downloadTask = Task {
+            var failure: (any Error)?
+            do {
+                try await ModelManager.shared.download(model) { fraction in
+                    Task { @MainActor in
+                        // Updates can arrive out of order, or after the download has ended.
+                        if let current = downloadProgress { downloadProgress = max(current, fraction) }
+                    }
+                }
+            } catch {
+                failure = error
+            }
+
+            downloadTask = nil
+            downloadProgress = nil
+            if let failure {
+                if !Task.isCancelled { errorMessage = "Download failed: \(failure.localizedDescription)" }
+            } else {
+                loadModel(model)
+            }
         }
-        chunkTask = task
-        transcription.text = await task.value
     }
 
     private func toggleRecording() {
-        let isCurrentlyRecording: Bool
-        switch audioSource {
-        case .systemAudio: isCurrentlyRecording = systemCapture.isCapturing
-        case .inputDevice: isCurrentlyRecording = recorder.isRecording
-        }
-
-        guard !isLoadingModel else { return }
-        guard whisperState != nil || isCurrentlyRecording else {
-            errorMessage = "Please select a model first."
+        if isRecording {
+            stopCapture() // `record` transcribes what is left
             return
         }
 
-        if isCurrentlyRecording {
-            if case .systemAudio = audioSource {
-                captureTimer?.invalidate()
-                captureTimer = nil
-            }
-            let audioSamples: [Float]
-            if case .systemAudio = audioSource {
-                audioSamples = systemCapture.stopCapturing()
-            } else {
-                audioSamples = recorder.stopRecording()
-            }
-            currentFileName = nil
-            isTranscribing = true
-
-            let language = selectedLanguage.code
-            let isTranslation = mode == .translate
-            let whisper = whisperState
-            let session = streamSession
-            streamSession = nil
-            let pendingChunk = chunkTask
-            chunkTask = nil
-
-            let isSystemAudio: Bool
-            if case .systemAudio = audioSource { isSystemAudio = true } else { isSystemAudio = false }
-            Task.detached(priority: .userInitiated) {
-                // The session and whisper context are not thread-safe.
-                _ = await pendingChunk?.value
-                let result: String
-                if let session {
-                    // System audio: close the live session so the leftover samples
-                    // overlap the last chunk transcribed while recording.
-                    result = session.process(audioSamples, language: language, translate: isTranslation)
-                } else {
-                    result = whisper?.transcribe(
-                        audioData: audioSamples,
-                        language: language,
-                        translate: isTranslation
-                    ) ?? ""
-                }
-
-                await MainActor.run {
-                    if isSystemAudio {
-                        self.transcription.text = result
-                    } else {
-                        self.transcription.text = result.isEmpty ? "Transcription failed" : result
-                    }
-                    self.isTranscribing = false
-                }
-            }
-        } else {
-            transcription.text = ""
-            errorMessage = nil
-            switch audioSource {
-            case .inputDevice(let uid, _):
-                Task { await recorder.startRecording(deviceUID: uid) }
-            case .systemAudio:
-                Task {
-                    do {
-                        try await systemCapture.startCapturing()
-                        if let whisperState {
-                            streamSession = WhisperSession(state: whisperState)
-                        }
-                        captureTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [self] _ in
-                            Task { @MainActor in
-                                guard !isChunkTranscribing else { return }
-                                isChunkTranscribing = true
-                                await transcribeChunk(systemCapture.drainSamples())
-                                isChunkTranscribing = false
-                            }
-                        }
-                    } catch {
-                        await MainActor.run {
-                            errorMessage = error.localizedDescription
-                        }
-                    }
-                }
-            }
+        guard !isBusy, recordingTask == nil else { return }
+        guard let engine else {
+            errorMessage = "Please download a model first."
+            return
         }
+
+        transcription.text = ""
+        translator.reset()
+        errorMessage = nil
+        currentFileName = nil
+        recordingTask = Task {
+            await record(with: engine)
+            recordingTask = nil
+        }
+    }
+
+    private func stopCapture() {
+        isTranscribing = true
+        recorder.stopRecording()
+        if systemCapture.isCapturing { systemCapture.stopCapturing() }
+    }
+
+    /// Captures and transcribes until the user stops recording, one block at a time.
+    private func record(with engine: TranscriptionEngine) async {
+        do {
+            await engine.start()
+            let drain: () -> [Float]
+            switch audioSource {
+            case .systemAudio:
+                try await systemCapture.startCapturing()
+                drain = systemCapture.drainSamples
+            case .inputDevice(let uid, _):
+                try await recorder.startRecording(deviceUID: uid)
+                drain = recorder.drainSamples
+            }
+
+            while isRecording {
+                try await Task.sleep(for: .seconds(1))
+                let text = try await engine.process(drain(), language: selectedLanguage.whisperCode)
+                if text != transcription.text { transcription.text = text }
+            }
+
+            _ = try await engine.process(drain(), language: selectedLanguage.whisperCode)
+            transcription.text = try await engine.finish(language: selectedLanguage.whisperCode)
+            if transcription.text.isEmpty { errorMessage = "No speech detected." }
+        } catch {
+            stopCapture()
+            errorMessage = error.localizedDescription
+        }
+        isTranscribing = false
     }
 
     func browseFiles() {
@@ -377,9 +382,9 @@ struct ContentView: View {
     }
 
     private func handleDroppedFile(url: URL) {
-        guard !isLoadingModel else { return }
-        guard whisperState != nil else {
-            errorMessage = "Please select a model first."
+        guard !isBusy, recordingTask == nil else { return }
+        guard let engine else {
+            errorMessage = "Please download a model first."
             return
         }
 
@@ -389,32 +394,27 @@ struct ContentView: View {
         }
 
         transcription.text = ""
+        translator.reset()
         errorMessage = nil
         currentFileName = url.deletingPathExtension().lastPathComponent
         isTranscribing = true
 
-        let language = selectedLanguage.code
-        let isTranslation = mode == .translate
-        let whisper = whisperState
+        let language = selectedLanguage.whisperCode
 
         transcriptionTask = Task.detached(priority: .userInitiated) {
             do {
-                let session = whisper.map(WhisperSession.init)
-                var fullResult = ""
+                await engine.start()
                 try await AudioFileReader.loadAudioInChunks(from: url) { chunk in
-                    try Task.checkCancellation()
-                    let chunkText = await Task.detached(priority: .userInitiated) {
-                        session?.process(chunk, language: language, translate: isTranslation) ?? ""
-                    }.value
-                    fullResult = chunkText
+                    let text = try await engine.process(chunk, language: language)
                     await MainActor.run {
-                        self.transcription.text = chunkText
+                        self.transcription.text = text
                     }
                 }
 
-                let fullText = fullResult.trimmingCharacters(in: .whitespacesAndNewlines)
+                let fullText = try await engine.finish(language: language)
                 await MainActor.run {
-                    self.transcription.text = fullText.isEmpty ? "Transcription failed" : fullText
+                    self.transcription.text = fullText
+                    if fullText.isEmpty { self.errorMessage = "No speech detected." }
                     self.isTranscribing = false
                     self.transcriptionTask = nil
                 }
