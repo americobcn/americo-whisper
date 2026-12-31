@@ -21,13 +21,15 @@ final class TranscriptTranslator {
     private let gemma = GemmaTranslator()
     private var task: Task<Void, Never>?
 
-    func translate(_ engine: TranscriptionEngine, to target: TranslationLanguage, modelURL: URL) {
+    /// `transcript` is the engine's text with the user's corrections.
+    func translate(_ transcript: String, from engine: TranscriptionEngine, to target: TranslationLanguage, modelURL: URL) {
         reset()
         self.target = target
         isTranslating = true
         task = Task {
             do {
-                var pieces = TranslationPiece.pieces(from: await engine.blocks.map {
+                let blocks = TranscribedBlock.blocks(await engine.blocks, editedInto: transcript)
+                var pieces = TranslationPiece.pieces(from: blocks.map {
                     let source = TranslationLanguage.code(forWhisper: $0.language)
                     return .init(text: $0.text, source: source == target.languageCode ? nil : source)
                 })

@@ -100,12 +100,16 @@ struct ContentView: View {
             Spacer()
 
             TranscriptionOutputView(
-                transcription: transcription.text,
+                transcription: $transcription.text,
                 translator: translator,
                 showsTranslation: $showsTranslation,
+                canEdit: !isBusy && recordingTask == nil,
                 canTranslate: engine != nil && !isBusy && recordingTask == nil,
                 onTranslate: translate
             )
+        }
+        .onChange(of: transcription.text) {
+            translator.reset() // a translation of the previous text is stale
         }
         .onChange(of: translator.text) { _, newText in
             showsTranslation = !newText.isEmpty
@@ -181,7 +185,7 @@ struct ContentView: View {
 
     private func translate(to target: TranslationLanguage) {
         guard let engine, let modelURL = ModelManager.shared.url(for: .translateGemma) else { return }
-        translator.translate(engine, to: target, modelURL: modelURL)
+        translator.translate(transcription.text, from: engine, to: target, modelURL: modelURL)
     }
 
     /// Saves the text on screen: the transcription or its translation.

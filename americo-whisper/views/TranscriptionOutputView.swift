@@ -8,12 +8,22 @@
 import SwiftUI
 
 struct TranscriptionOutputView: View {
-    let transcription: String
+    @Binding var transcription: String
     let translator: TranscriptTranslator
     @Binding var showsTranslation: Bool
+    /// Whether nothing is writing to the transcript.
+    let canEdit: Bool
     /// Whether the transcript is finished.
     let canTranslate: Bool
     let onTranslate: (TranslationLanguage) -> Void
+
+    /// Empty means the system font.
+    @AppStorage("transcriptFontFamily") private var fontFamily = ""
+    @AppStorage("transcriptFontSize") private var fontSize = 13.0
+
+    private var font: Font {
+        fontFamily.isEmpty ? .system(size: fontSize) : .custom(fontFamily, size: fontSize)
+    }
 
     private var text: String { showsTranslation ? translator.text : transcription }
 
@@ -42,6 +52,8 @@ struct TranscriptionOutputView: View {
                             .controlSize(.small)
                         Text("Translating…")
                     }
+                    FontMenu(family: $fontFamily, size: $fontSize)
+
                     Menu("Translate to", systemImage: "globe") {
                         ForEach(TranslationLanguage.targets) { target in
                             Button(target.name) { onTranslate(target) }
@@ -58,13 +70,32 @@ struct TranscriptionOutputView: View {
                     .font(.callout)
             }
 
-            ScrollView {
-                Text(text.isEmpty ? "Transcription will appear here..." : text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .foregroundStyle(text.isEmpty ? .tertiary : .primary)
-                    .textSelection(.enabled)
-                    .font(.body)
+            Group {
+                if canEdit && !showsTranslation {
+                    TextEditor(text: $transcription)
+                        .font(font)
+                        .scrollContentBackground(.hidden)
+                        .padding()
+                        .accessibilityLabel("Transcription")
+                        .overlay(alignment: .topLeading) {
+                            if transcription.isEmpty {
+                                Text("Transcription will appear here...")
+                                    .foregroundStyle(.tertiary)
+                                    .padding()
+                                    .padding(.leading, 5) // the editor's own text inset
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                } else {
+                    ScrollView {
+                        Text(text.isEmpty ? "Transcription will appear here..." : text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                            .foregroundStyle(text.isEmpty ? .tertiary : .primary)
+                            .textSelection(.enabled)
+                            .font(font)
+                    }
+                }
             }
             .frame(maxHeight: .infinity)
             .background(Color.gray.opacity(0.1))

@@ -151,10 +151,5 @@ actor TranscriptionEngine {
         return levels[levels.count * 9 / 10] > levels[levels.count / 10] * 6
     }
 
-    private var text: String {
-        blocks.reduce(into: "") { text, block in
-            let writesWithoutSpaces = ["zh", "ja", "yue"].contains(block.language)
-            text += (text.isEmpty || writesWithoutSpaces ? "" : " ") + block.text
-        }
-    }
+    private var text: String { TranscribedBlock.joined(blocks) }
 }
