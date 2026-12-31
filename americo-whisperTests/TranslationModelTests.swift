@@ -68,7 +68,7 @@ final class TranslationModelTests: XCTestCase {
         let engine = try await TranscriptionEngine(
             model: .transcribe2,
             directory: folder.appending(path: "cohere-transcribe-2.0/f16"),
-            whisperModel: folder.appending(path: "ggml-large-v3-q5_0.bin")
+            whisperModel: folder.appending(path: "ggml-large-v3.bin")
         )
         await engine.start()
         _ = try await engine.process(samples, language: nil)

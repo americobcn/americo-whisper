@@ -18,9 +18,9 @@ nonisolated struct ModelFile {
     /// Detects languages and transcribes those Cohere lacks.
     static let whisper = ModelFile(
         name: "Whisper large-v3",
-        fileName: "ggml-large-v3-q5_0.bin",
-        bytes: 1_081_140_203,
-        url: URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin")!
+        fileName: "ggml-large-v3.bin",
+        bytes: 3_095_033_483,
+        url: URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin")!
     )
 
     /// Translates the transcript. Google's repository requires signing in, so this is a community conversion.
