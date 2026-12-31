@@ -7,7 +7,6 @@
 
 import AVFoundation
 import SwiftUI
-import Translation
 import UniformTypeIdentifiers
 
 struct ContentView: View {
@@ -108,9 +107,6 @@ struct ContentView: View {
                 onTranslate: translate
             )
         }
-        .translationTask(translator.configuration) { session in
-            await translator.run(session)
-        }
         .onChange(of: translator.text) { _, newText in
             showsTranslation = !newText.isEmpty
         }
@@ -184,8 +180,8 @@ struct ContentView: View {
     }
 
     private func translate(to target: TranslationLanguage) {
-        guard let engine else { return }
-        translator.translate(engine, to: target)
+        guard let engine, let modelURL = ModelManager.shared.url(for: .translateGemma) else { return }
+        translator.translate(engine, to: target, modelURL: modelURL)
     }
 
     /// Saves the text on screen: the transcription or its translation.
@@ -258,7 +254,7 @@ struct ContentView: View {
         needsDownload = !ModelManager.shared.isDownloaded(model)
         guard !needsDownload,
               let directory = ModelManager.shared.directory(for: model),
-              let whisperModel = ModelManager.shared.whisperModelURL else { return }
+              let whisperModel = ModelManager.shared.url(for: .whisper) else { return }
 
         isLoadingModel = true
         Task {

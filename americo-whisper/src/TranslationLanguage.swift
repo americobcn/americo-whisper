@@ -6,38 +6,28 @@
 //
 
 import Foundation
-import Translation
 
-/// A language macOS can translate into, on device.
+/// A language to translate the transcript into.
 nonisolated struct TranslationLanguage: Identifiable, Hashable {
-    let language: Locale.Language
+    /// The code TranslateGemma knows the language by.
+    let id: String
     let name: String
 
-    var id: String { language.minimalIdentifier }
+    /// The languages TranslateGemma was evaluated on, plus Basque and Galician, sorted by name.
+    static let targets = [
+        "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "et", "eu", "fa", "fi", "fr", "gl", "gu",
+        "he", "hi", "hr", "hu", "id", "is", "it", "ja", "kn", "ko", "lt", "lv", "ml", "mr", "nl", "no", "pa",
+        "pl", "pt", "ro", "ru", "sk", "sl", "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "vi",
+        "zh-Hans", "zh-Hant", "zu",
+    ]
+    .map { TranslationLanguage(id: $0, name: Locale(identifier: "en").localizedString(forIdentifier: $0) ?? $0) }
+    .sorted { $0.name < $1.name }
 
-    /// One entry per language and script, leaving out regional variants, sorted by name.
-    static func targets() async -> [TranslationLanguage] {
-        let supported = await LanguageAvailability().supportedLanguages
-            .sorted { ($0.minimalIdentifier.count, $0.minimalIdentifier) < ($1.minimalIdentifier.count, $1.minimalIdentifier) }
-        var seen: Set<String> = []
-        return supported.compactMap { language in
-            guard let code = language.languageCode?.identifier else { return nil }
-            // Only Chinese is offered in two scripts.
-            let identifier = code == "zh" ? "zh-\(language.script?.identifier ?? "Hans")" : code
-            guard seen.insert(identifier).inserted,
-                  let name = Locale(identifier: "en").localizedString(forIdentifier: identifier) else { return nil }
-            return TranslationLanguage(language: language, name: name)
-        }
-        .sorted { $0.name < $1.name }
-    }
+    /// The language part of `id`.
+    var languageCode: String { String(id.prefix { $0 != "-" }) }
 
-    /// Codes of the languages macOS can translate from.
-    static func sourceCodes() async -> Set<String> {
-        Set(await LanguageAvailability().supportedLanguages.compactMap { $0.languageCode?.identifier })
-    }
-
-    /// Whisper says "no" for Norwegian, macOS says "nb".
+    /// Whisper says "jw" for Javanese, TranslateGemma says "jv".
     static func code(forWhisper code: String) -> String {
-        code == "no" ? "nb" : code
+        code == "jw" ? "jv" : code
     }
 }

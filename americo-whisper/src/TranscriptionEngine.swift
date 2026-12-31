@@ -17,7 +17,6 @@ actor TranscriptionEngine {
     private let pipeline = CoherePipeline()
     private let models: CoherePipeline.LoadedModels
     private let whisper: WhisperState
-    private let translatableLanguages: Set<String>
     private var chunker = SpeechChunker()
 
     /// The transcript so far, in order.
@@ -28,7 +27,6 @@ actor TranscriptionEngine {
 
     init(model: CohereAsrConfig.Model, directory: URL, whisperModel: URL) async throws {
         whisper = try WhisperState(modelPath: whisperModel.path)
-        translatableLanguages = await TranslationLanguage.sourceCodes()
         models = try await CoherePipeline.loadModels(
             encoderDir: directory,
             decoderDir: directory,
@@ -57,12 +55,6 @@ actor TranscriptionEngine {
             try await transcribe(chunk, language: language)
         }
         return text
-    }
-
-    /// Translates the speech of a block that kept its audio. English is the only language Whisper translates into.
-    func englishTranslation(of block: TranscribedBlock) throws -> String {
-        guard let samples = block.samples else { return block.text }
-        return Self.join(try whisper.transcribe(samples, language: block.language, translate: true))
     }
 
     private func transcribe(_ chunk: SpeechChunker.Chunk, language: String?) async throws {
@@ -108,7 +100,7 @@ actor TranscriptionEngine {
             return
         }
 
-        append(transcript.trimmingCharacters(in: .whitespacesAndNewlines), language: code, of: chunk)
+        append(transcript.trimmingCharacters(in: .whitespacesAndNewlines), language: code)
         words += timings.map {
             WordTiming(
                 word: $0.word,
@@ -118,11 +110,9 @@ actor TranscriptionEngine {
         }
     }
 
-    // shortcut: untranslatable languages keep 230 MB of audio per hour in memory; move it to disk for very long recordings.
-    private func append(_ text: String, language: String, of chunk: SpeechChunker.Chunk) {
+    private func append(_ text: String, language: String) {
         guard !text.isEmpty else { return }
-        let isTranslatable = translatableLanguages.contains(TranslationLanguage.code(forWhisper: language))
-        blocks.append(.init(text: text, language: language, samples: isTranslatable ? nil : chunk.samples))
+        blocks.append(.init(text: text, language: language))
     }
 
     private static func join(_ segments: [WhisperSegment]) -> String {

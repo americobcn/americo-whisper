@@ -4,7 +4,7 @@ This file provides guidance to AI agents when working with code in this reposito
 
 ## Project Overview
 
-macOS SwiftUI app that transcribes audio on device with two engines: Cohere Transcribe 2 (Core ML, through the FluidAudio Swift package) for its 14 languages, and Whisper (whisper.cpp) for all others. Supports live microphone recording, system audio capture, and audio file loading, with language selection or auto-detect, model download, and translation of the finished transcript with Apple's Translation framework.
+macOS SwiftUI app that transcribes audio on device with two engines: Cohere Transcribe 2 (Core ML, through the FluidAudio Swift package) for its 14 languages, and Whisper (whisper.cpp) for all others. Supports live microphone recording, system audio capture, and audio file loading, with language selection or auto-detect, model download, and translation of the finished transcript with TranslateGemma 4B (llama.cpp).
 
 - **Target**: macOS 15.6+, Xcode 26.2+, Swift 5.0+
 - **Bundle ID**: `com.americobcn.americo-whisper`
@@ -68,9 +68,10 @@ americo-whisper/
 
 - **`TranscriptionEngine.swift`** — `actor` that owns both loaded models and the current recording's text and word timings (`words`, absolute times). The only caller of either model. Call `start()`, `process(_:language:)` with contiguous 16 kHz blocks, then `finish(language:)`; await each call before the next. It skips silent blocks and splits and retries a block that ran out of output tokens or has speech without words.
 - **`SpeechChunker.swift`** — Cuts the stream into blocks of 8–20 s at the quietest point and keeps each block's offset. Do not lengthen the blocks: with several languages in one 35 s window the model silently skips whole sentences.
-- **`WhisperState.swift`** — Wraps the whisper.cpp context: language detection, transcription, and translation into English. Not thread-safe; only `TranscriptionEngine` uses it.
-- **`WhisperModel.swift`** — The Whisper file (large-v3 q5, about 1.1 GB) and its resumable download. Do not swap it for "turbo", which cannot translate, or "small", which mistakes Catalan and Galician for Spanish.
-- **`TranscriptTranslator.swift`** — `@Observable` class that translates a finished transcript, one `TranslationSession` per source language. Languages macOS cannot translate from (Catalan, Greek…) are first translated from the audio into English by Whisper, so their blocks keep their samples.
+- **`WhisperState.swift`** — Wraps the whisper.cpp context: language detection and transcription. Not thread-safe; only `TranscriptionEngine` uses it.
+- **`ModelFile.swift`** — The single-file models, Whisper (large-v3 q5, about 1.1 GB) and TranslateGemma 4B IT (Q4_K_M GGUF, about 2.5 GB), and their resumable download. Do not swap Whisper for "small", which mistakes Catalan and Galician for Spanish.
+- **`Packages/GemmaTranslator`** — Local package with the `actor` that runs TranslateGemma on llama.cpp. Builds the model's chat template by hand, tokenizes the transcript without control tokens, and splits text that is too long.
+- **`TranscriptTranslator.swift`** — `@Observable` class that translates a finished transcript sentence by sentence with `GemmaTranslator`, which loads on the first translation.
 - **`AudioRecorder.swift`** — `@MainActor @Observable` class using `AVAudioEngine` for live mic/device capture. The audio thread writes 16kHz mono samples to a locked buffer; read them with `drainSamples()`.
 - **`SystemAudioCapture.swift`** — `@MainActor @Observable` class using `ScreenCaptureKit` to capture system audio. Requires Screen Recording permission. Uses a locked buffer, read with `drainSamples()`, for access from the SCStream callback thread. Also registers a no-op screen output to silence internal SCStream errors.
 - **`AudioSource.swift`** — `enum AudioSource` unifying `.systemAudio` and `.inputDevice(uid:name:)`. Used to drive input source selection in the UI; `enumerateInputDevices()` queries `AVCaptureDevice`.
@@ -78,12 +79,16 @@ americo-whisper/
 - **`ModelManager.swift`** — Singleton; downloads models into a user-selected folder (resumable, marked with `.download-complete` when finished), and persists the folder via security-scoped bookmark and the default model in `UserDefaults`.
 - **`ModelInfo.swift`** — `enum` of the two models on offer: 2.0 (about 4.3 GB) and 2.0 Nano (about 0.5 GB).
 - **`TranscriptionLanguage.swift`** — Whisper's languages, which include Cohere's 14, plus auto-detect.
-- **`TranslationLanguage.swift`** — The languages macOS can translate into and from.
+- **`TranslationLanguage.swift`** — The languages offered as translation targets.
 - **`AppCoordinator.swift`** — `@Observable` signal object; holds Bool trigger flags (`shouldOpenFilePicker`, `shouldStartRecording`, etc.) that `ContentView` observes via `onChange` to bridge menu commands to view actions.
 
 ### whisper.framework
 
 Prebuilt whisper.cpp, checked into the repo and embedded in the app. `WhisperState` sets `GGML_METAL_NO_RESIDENCY`; without it the app crashes when it quits with a model loaded.
+
+### llama.swift
+
+The official llama.cpp XCFramework, pinned to an exact version by `Packages/GemmaTranslator`. It carries its own ggml, with headers that clash with those of `whisper.framework`, so only that package imports it, with `internal import`; `TranslationModelTests` runs both in one process, so run it after updating either.
 
 ### FluidAudio
 

@@ -77,19 +77,19 @@ class ModelManager {
         return URL(filePath: modelsFolderPath).appending(path: model.cohereModel.repo.folderName)
     }
 
-    var whisperModelURL: URL? {
-        modelsFolderPath.map { URL(filePath: $0).appending(path: WhisperModel.fileName) }
+    func url(for file: ModelFile) -> URL? {
+        modelsFolderPath.map { URL(filePath: $0).appending(path: file.fileName) }
     }
 
     func isDownloaded(_ model: ModelInfo) -> Bool {
-        isCohereDownloaded(model) && isWhisperDownloaded
+        isCohereDownloaded(model) && missingSharedFiles.isEmpty
     }
 
-    /// What `download(_:onProgress:)` would fetch: the chosen model, Whisper, or both.
+    /// What `download(_:onProgress:)` would fetch: the chosen model and the files every model needs.
     func missingFiles(for model: ModelInfo) -> (names: String, bytes: Int64) {
         var missing: [(name: String, bytes: Int64)] = []
         if !isCohereDownloaded(model) { missing.append((model.name, model.downloadBytes)) }
-        if !isWhisperDownloaded { missing.append((WhisperModel.name, WhisperModel.bytes)) }
+        missing += missingSharedFiles.map { ($0.name, $0.bytes) }
         return (missing.map(\.name).joined(separator: " + "), missing.reduce(0) { $0 + $1.bytes })
     }
 
@@ -98,8 +98,10 @@ class ModelManager {
         return FileManager.default.fileExists(atPath: directory.appending(path: completeMarker).path)
     }
 
-    private var isWhisperDownloaded: Bool {
-        whisperModelURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    private var missingSharedFiles: [ModelFile] {
+        [ModelFile.whisper, .translateGemma].filter { file in
+            !(url(for: file).map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+        }
     }
 
     /// Makes the next download check the Cohere files again, for when they fail to load.
@@ -110,11 +112,12 @@ class ModelManager {
 
     /// Downloads what is missing into the chosen folder, resuming whatever a cancelled download left there.
     func download(_ model: ModelInfo, onProgress: @escaping @Sendable (Double) -> Void) async throws {
-        guard let modelsFolderPath, let directory = directory(for: model), let whisperModelURL else {
+        guard let modelsFolderPath, let directory = directory(for: model) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let cohereShare = Double(isCohereDownloaded(model) ? 0 : model.downloadBytes)
-            / Double(max(missingFiles(for: model).bytes, 1))
+        let total = Double(max(missingFiles(for: model).bytes, 1))
+        var done = Double(isCohereDownloaded(model) ? 0 : model.downloadBytes) / total
+        let cohereShare = done
 
         if !isCohereDownloaded(model) {
             try await ModelHub.download(model.cohereModel.repo, to: URL(filePath: modelsFolderPath)) { progress in
@@ -123,10 +126,13 @@ class ModelManager {
             }
             try Data().write(to: directory.appending(path: completeMarker))
         }
-        if !isWhisperDownloaded {
-            try await WhisperModel.download(to: whisperModelURL) { fraction in
-                onProgress(cohereShare + fraction * (1 - cohereShare))
+        for file in missingSharedFiles {
+            guard let destination = url(for: file) else { continue }
+            let start = done, share = Double(file.bytes) / total
+            try await file.download(to: destination) { fraction in
+                onProgress(start + fraction * share)
             }
+            done += share
         }
     }
 }

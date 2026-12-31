@@ -13,6 +13,10 @@
 		1EB8F62D2F5370D600F66701 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1EADD7092F4B7A34009C8298 /* AVFoundation.framework */; };
 		1EB8F62F2F5370D700F66701 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1EADD70B2F4B7A46009C8298 /* Metal.framework */; };
 		1EC0A0012F9A000100000001 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 1EC0A0032F9A000100000001 /* FluidAudio */; };
+		1EC0A0212F9A000100000001 /* GemmaTranslator in Frameworks */ = {isa = PBXBuildFile; productRef = 1EC0A0232F9A000100000001 /* GemmaTranslator */; };
+		1EC0A0242F9A000100000001 /* GemmaTranslator in Frameworks */ = {isa = PBXBuildFile; productRef = 1EC0A0252F9A000100000001 /* GemmaTranslator */; };
+		1EC0A0262F9A000100000001 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 1EC0A0272F9A000100000001 /* FluidAudio */; };
+		1EC0A0282F9A000100000001 /* whisper.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1E8F72392F53AD6500545C60 /* whisper.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -42,8 +46,15 @@
 		1EC0A0182F9A000100000001 /* Exceptions for "americo-whisper" folder in "americo-whisperTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				src/ModelFile.swift,
 				src/SpeechChunker.swift,
+				src/TranscribedBlock.swift,
+				src/TranscriptionEngine.swift,
+				src/TranslationLanguage.swift,
 				src/TranslationPiece.swift,
+				src/WhisperError.swift,
+				src/WhisperSegment.swift,
+				src/WhisperState.swift,
 			);
 			target = 1EC0A0112F9A000100000001 /* americo-whisperTests */;
 		};
@@ -83,6 +94,17 @@
 				1EB8F62A2F5370D400F66701 /* Accelerate.framework in Frameworks */,
 				1E8F723B2F53AD6C00545C60 /* whisper.framework in Frameworks */,
 				1EC0A0012F9A000100000001 /* FluidAudio in Frameworks */,
+				1EC0A0212F9A000100000001 /* GemmaTranslator in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1EC0A0292F9A000100000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1EC0A0282F9A000100000001 /* whisper.framework in Frameworks */,
+				1EC0A0262F9A000100000001 /* FluidAudio in Frameworks */,
+				1EC0A0242F9A000100000001 /* GemmaTranslator in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -141,6 +163,7 @@
 			name = "americo-whisper";
 			packageProductDependencies = (
 				1EC0A0032F9A000100000001 /* FluidAudio */,
+				1EC0A0232F9A000100000001 /* GemmaTranslator */,
 			);
 			productName = "americo-whisper";
 			productReference = 1EADD6E42F4B7606009C8298 /* Americo's Whisper.app */;
@@ -151,6 +174,7 @@
 			buildConfigurationList = 1EC0A0142F9A000100000001 /* Build configuration list for PBXNativeTarget "americo-whisperTests" */;
 			buildPhases = (
 				1EC0A0152F9A000100000001 /* Sources */,
+				1EC0A0292F9A000100000001 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -160,6 +184,10 @@
 				1EC0A0172F9A000100000001 /* americo-whisperTests */,
 			);
 			name = "americo-whisperTests";
+			packageProductDependencies = (
+				1EC0A0272F9A000100000001 /* FluidAudio */,
+				1EC0A0252F9A000100000001 /* GemmaTranslator */,
+			);
 			productName = "americo-whisperTests";
 			productReference = 1EC0A0102F9A000100000001 /* americo-whisperTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -191,6 +219,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+				1EC0A0222F9A000100000001 /* XCLocalSwiftPackageReference "Packages/GemmaTranslator" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1EADD6E52F4B7606009C8298 /* Products */;
@@ -499,6 +528,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				FRAMEWORK_SEARCH_PATHS = "$(PROJECT_DIR)";
+				LD_RUNPATH_SEARCH_PATHS = "$(PROJECT_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.americobcn.americo-whisperTests";
@@ -511,6 +542,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				FRAMEWORK_SEARCH_PATHS = "$(PROJECT_DIR)";
+				LD_RUNPATH_SEARCH_PATHS = "$(PROJECT_DIR)";
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.6;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.americobcn.americo-whisperTests";
@@ -551,6 +584,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		1EC0A0222F9A000100000001 /* XCLocalSwiftPackageReference "Packages/GemmaTranslator" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GemmaTranslator;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -564,6 +604,19 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		1EC0A0032F9A000100000001 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+		1EC0A0232F9A000100000001 /* GemmaTranslator */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GemmaTranslator;
+		};
+		1EC0A0252F9A000100000001 /* GemmaTranslator */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GemmaTranslator;
+		};
+		1EC0A0272F9A000100000001 /* FluidAudio */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 1EC0A0022F9A000100000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
 			productName = FluidAudio;

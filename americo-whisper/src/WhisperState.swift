@@ -50,13 +50,12 @@ nonisolated final class WhisperState {
         String(cString: whisper_lang_str(Int32(id)))
     }
 
-    /// Transcribes `samples`, or translates them into English, as one segment per word.
-    func transcribe(_ samples: [Float], language: String, translate: Bool = false) throws -> [WhisperSegment] {
+    /// Transcribes `samples` as one segment per word.
+    func transcribe(_ samples: [Float], language: String) throws -> [WhisperSegment] {
         var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
         params.print_progress = false
         params.print_timestamps = false
         params.print_realtime = false
-        params.translate = translate
         params.no_context = true
         // One segment per word, to time each word.
         params.token_timestamps = true

@@ -14,7 +14,6 @@ struct TranscriptionOutputView: View {
     /// Whether the transcript is finished.
     let canTranslate: Bool
     let onTranslate: (TranslationLanguage) -> Void
-    @State private var targets: [TranslationLanguage] = []
 
     private var text: String { showsTranslation ? translator.text : transcription }
 
@@ -44,7 +43,7 @@ struct TranscriptionOutputView: View {
                         Text("Translating…")
                     }
                     Menu("Translate to", systemImage: "globe") {
-                        ForEach(targets) { target in
+                        ForEach(TranslationLanguage.targets) { target in
                             Button(target.name) { onTranslate(target) }
                         }
                     }
@@ -72,6 +71,5 @@ struct TranscriptionOutputView: View {
             .clipShape(.rect(cornerRadius: 8))
             .shadow(radius: 10)
         }
-        .task { targets = await TranslationLanguage.targets() }
     }
 }
